@@ -90,6 +90,25 @@ SQL Editor. That adds:
 Guests never see the full list. Only hosts can load the report (name, email,
 RSVP, whether they have created an account).
 
+### Companions without email addresses
+
+`guest_companions` holds one additional attendee per invited email, keyed by
+`guest_email`. Run the current `supabase/rsvp.sql` to add this table and include
+companions in the host report. Its rows are private and managed through SQL.
+A companion counts separately in RSVP totals and CSV exports; their email is
+blank and the report labels them as a guest placeholder. They receive website
+access once their own email is added to the invite list.
+
+```sql
+insert into public.guest_companions (guest_email, name, status)
+values ('friend@example.com', 'Friend’s +1', 'yes');
+```
+
+When their name and email become available, add them to `allowed_emails`, transfer
+their RSVP into `rsvps`, and remove the companion row in the same transaction so
+the attendee is counted once. Companion RSVPs are managed separately from the
+invited guest’s own response.
+
 ## WhatsApp group
 
 Put the invite URL in `config.js` as `whatsappGroupUrl`. The signed-in page then

@@ -299,13 +299,15 @@ function renderHostReport(rows) {
       const status = row.rsvp || "none";
       const badge = RSVP_LABELS[row.rsvp] || "No reply";
       const when = formatWhen(row.rsvp_updated_at);
-      const account = row.has_account ? "Signed in" : "Hasn’t signed in";
+      const account = !row.email
+        ? "Guest placeholder"
+        : row.has_account ? "Signed in" : "Hasn’t signed in";
       const sub = [when ? `Updated ${when}` : null, account].filter(Boolean).join(" · ");
       return `
         <article class="host-row">
           <div>
             <div class="host-row-name">${escapeHtml(row.name || row.email)}</div>
-            <div class="host-row-email">${escapeHtml(row.email)}</div>
+            <div class="host-row-email">${escapeHtml(row.email || "Email pending")}</div>
           </div>
           <div class="host-row-meta">
             <span class="rsvp-badge ${escapeHtml(status)}">${escapeHtml(badge)}</span>
@@ -334,6 +336,7 @@ async function loadHostReport() {
       { email: "maybe@example.com", name: "Guest Maybe", rsvp: "maybe", rsvp_updated_at: new Date().toISOString(), has_account: true },
       { email: "no@example.com", name: "Guest No", rsvp: "no", rsvp_updated_at: new Date().toISOString(), has_account: false },
       { email: "waiting@example.com", name: "Guest Waiting", rsvp: null, rsvp_updated_at: null, has_account: false },
+      { email: null, name: "Guest’s +1", rsvp: "yes", rsvp_updated_at: new Date().toISOString(), has_account: false },
     ]);
     return;
   }

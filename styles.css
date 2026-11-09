@@ -406,6 +406,27 @@ a.btn:hover {
   color: var(--ok);
 }
 
+.travel-card,
+#attire {
+  grid-column: 1 / -1;
+}
+
+.flourishes.hotel-list {
+  margin-bottom: 1.1rem;
+}
+
+.hotel-flag {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.hotel-contact {
+  padding-top: 1.1rem;
+  border-top: 1px dashed rgba(26, 18, 16, 0.15);
+}
+
 #weekend,
 #travel,
 #attire,

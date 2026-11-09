@@ -114,8 +114,19 @@ revoke all on function public.i_am_host() from public, anon;
 grant execute on function public.i_am_host() to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Host report: every invited email, including people who have not replied.
+-- Host report: invited guests and companions, including unanswered RSVPs.
 -- ---------------------------------------------------------------------------
+-- Companions without their own email appear only in the host report.
+create table if not exists public.guest_companions (
+  guest_email text primary key references public.allowed_emails (email) on delete cascade,
+  name text not null check (length(trim(name)) > 0),
+  status text check (status in ('yes', 'no', 'maybe')),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.guest_companions enable row level security;
+revoke all on table public.guest_companions from public, anon, authenticated;
+
 create or replace function public.guest_rsvp_report()
 returns table (
   email text,
@@ -140,26 +151,33 @@ begin
   end if;
 
   return query
-  select
-    a.email,
-    a.note as name,
-    r.status as rsvp,
-    r.updated_at as rsvp_updated_at,
-    exists (
-      select 1
-      from auth.users u
-      where lower(u.email) = lower(a.email)
-    ) as has_account
-  from public.allowed_emails a
-  left join public.rsvps r on lower(r.email) = lower(a.email)
+  with attendees as (
+    select
+      a.email,
+      a.note as name,
+      r.status as rsvp,
+      r.updated_at as rsvp_updated_at,
+      exists (
+        select 1
+        from auth.users u
+        where lower(u.email) = lower(a.email)
+      ) as has_account
+    from public.allowed_emails a
+    left join public.rsvps r on lower(r.email) = lower(a.email)
+    union all
+    select null::text, c.name, c.status, c.updated_at, false
+    from public.guest_companions c
+  )
+  select t.email, t.name, t.rsvp, t.rsvp_updated_at, t.has_account
+  from attendees t
   order by
-    case r.status
+    case t.rsvp
       when 'yes' then 1
       when 'maybe' then 2
       when 'no' then 3
       else 4
     end,
-    coalesce(a.note, a.email);
+    coalesce(t.name, t.email);
 end;
 $$;
 
@@ -167,10 +185,13 @@ revoke all on function public.guest_rsvp_report() from public, anon;
 grant execute on function public.guest_rsvp_report() to authenticated;
 
 -- Optional dashboard query (SQL Editor, service role — not for the website):
---   select
---     coalesce(r.status, 'no reply') as rsvp,
---     count(*) as guests
---   from public.allowed_emails a
---   left join public.rsvps r on r.email = a.email
+--   with attendees as (
+--     select r.status from public.allowed_emails a
+--     left join public.rsvps r on lower(r.email) = lower(a.email)
+--     union all
+--     select status from public.guest_companions
+--   )
+--   select coalesce(status, 'no reply') as rsvp, count(*) as guests
+--   from attendees
 --   group by 1
 --   order by 1;

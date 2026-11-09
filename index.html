@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261108" />
 </head>
 <body>
   <div class="bg-stripes" aria-hidden="true"></div>
@@ -283,9 +283,9 @@
             <span class="guest-home-label">Weekend at a glance</span>
             <span class="guest-home-status">Available now</span>
           </a>
-          <a class="guest-home-link" href="#travel">
+          <a class="guest-home-link available" href="#travel">
             <span class="guest-home-label">Travel &amp; lodging</span>
-            <span class="guest-home-status">Coming soon</span>
+            <span class="guest-home-status">Available now</span>
           </a>
           <a class="guest-home-link available" href="#measurements">
             <span class="guest-home-label">Masks &amp; attire</span>
@@ -376,12 +376,46 @@
       </section>
 
       <section class="planning-grid" aria-label="Planning details">
-        <article id="travel" class="card planning-card">
-          <p class="section-status">Coming soon</p>
+        <article id="travel" class="card planning-card travel-card">
+          <p class="section-status available-now">Available now</p>
           <h2>Travel &amp; lodging</h2>
-          <p>
-            Where to stay, how to arrive, and practical Venice notes will appear here
-            as plans firm up.
+          <p class="lede">
+            A short list of hotels near the Palazzo, each an easy walk away.
+            Prices below are approximate and availability can change.
+            Contact Claudia to confirm details before booking.
+          </p>
+          <ul class="flourishes hotel-list">
+            <li>
+              <strong>Palazzina Fortuny</strong> — Simple but clean, starting
+              at less than $300/night. 5-minute walk from the Palazzo.
+              <span class="hotel-flag">We have 7 rooms reserved — let Claudia know if you’re interested.</span>
+            </li>
+            <li>
+              <strong>Hotel Flora</strong> — Boutique, family-run hotel
+              starting at $350/night. Equidistant from St. Mark’s Square and
+              the Palazzo; a 9-minute walk from the Palazzo.
+            </li>
+            <li>
+              <strong>Splendid Venezia</strong> — Larger chain hotel with all
+              the amenities, starting at $600/night. 13-minute walk from the
+              Palazzo.
+            </li>
+            <li>
+              <strong>Palazzo Keller</strong> — Newly renovated,
+              well-appointed boutique hotel, $600/night. 2-minute walk from
+              the Palazzo.
+            </li>
+            <li>
+              <strong>Gritti Palace</strong> — Approximately $1,300/night.
+              Luxury in a great location, part of Marriott’s Luxury
+              Collection. 8-minute walk to either Piazza San Marco or the
+              Palazzo.
+            </li>
+          </ul>
+          <p class="hotel-contact">
+            Questions, help choosing, or help booking? Our planner Claudia
+            Hanlin is happy to help:
+            <a href="mailto:claudia@theweddinglibrary.com?subject=BCV%202027%20hotel%20question">claudia@theweddinglibrary.com</a>.
           </p>
         </article>
 
@@ -402,8 +436,8 @@
         <p class="stamp">Hosts only</p>
         <h2>Guest responses</h2>
         <p class="lede">
-          Every invited email, including people who have not signed in yet.
-          Guests can change their RSVP anytime.
+          Every invited guest and companion, including people who have not signed in yet.
+          Guests can change their own RSVP anytime. Companion responses are managed by the hosts.
         </p>
         <ul id="rsvp-summary" class="rsvp-summary" aria-label="RSVP totals"></ul>
         <p class="host-report-actions">
@@ -420,6 +454,6 @@
   </div>
 
   <script src="config.js?v=20260912d"></script>
-  <script type="module" src="app.js?v=20260912d"></script>
+  <script type="module" src="app.js?v=20261108"></script>
 </body>
 </html>
