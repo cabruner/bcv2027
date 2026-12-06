@@ -1,4 +1,4 @@
--- Bruner Carnivale Venice 2027 — RSVP + host report
+-- Bruner Carnivale Venice 2027 — RSVP + host management
 -- Additive. Safe to re-run.
 -- Paste this whole file into the Supabase SQL Editor and run it on the
 -- existing project (the live site already has schema.sql).
@@ -17,6 +17,10 @@ where lower(email) in (
   'christian.a.bruner@gmail.com',
   'claudia@theweddinglibrary.com'
 );
+
+-- Clients never read or write the whitelist directly.
+alter table public.allowed_emails enable row level security;
+revoke all on table public.allowed_emails from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- One RSVP per invited email. Guests never read this table directly.
@@ -114,9 +118,8 @@ revoke all on function public.i_am_host() from public, anon;
 grant execute on function public.i_am_host() to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Host report: invited guests and companions, including unanswered RSVPs.
--- ---------------------------------------------------------------------------
 -- Companions without their own email appear only in the host report.
+-- ---------------------------------------------------------------------------
 create table if not exists public.guest_companions (
   guest_email text primary key references public.allowed_emails (email) on delete cascade,
   name text not null check (length(trim(name)) > 0),
@@ -127,13 +130,441 @@ create table if not exists public.guest_companions (
 alter table public.guest_companions enable row level security;
 revoke all on table public.guest_companions from public, anon, authenticated;
 
+-- ---------------------------------------------------------------------------
+-- Host: add an invited guest (name is stored in allowed_emails.note)
+-- ---------------------------------------------------------------------------
+create or replace function public.host_add_guest(
+  new_email text,
+  new_name text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  normalized_email text;
+  clean_name text;
+begin
+  if not public.i_am_host() then
+    raise exception 'Not authorized';
+  end if;
+
+  normalized_email := lower(trim(coalesce(new_email, '')));
+  clean_name := trim(coalesce(new_name, ''));
+
+  if normalized_email = ''
+     or normalized_email ~ '[[:space:]]'
+     or normalized_email !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+  if clean_name = '' then
+    raise exception 'Name is required';
+  end if;
+  if exists (
+    select 1 from public.allowed_emails a
+    where lower(a.email) = normalized_email
+  ) then
+    raise exception 'Email already on the guest list';
+  end if;
+
+  insert into public.allowed_emails (email, note)
+  values (normalized_email, clean_name);
+end;
+$$;
+
+revoke all on function public.host_add_guest(text, text) from public, anon;
+grant execute on function public.host_add_guest(text, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Host: update a guest name and/or email. Child rows move with the email.
+-- ---------------------------------------------------------------------------
+create or replace function public.host_update_guest(
+  original_email text,
+  new_email text,
+  new_name text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  normalized_original text;
+  normalized_email text;
+  clean_name text;
+  caller_email text;
+  target public.allowed_emails%rowtype;
+begin
+  if not public.i_am_host() then
+    raise exception 'Not authorized';
+  end if;
+
+  normalized_original := lower(trim(coalesce(original_email, '')));
+  normalized_email := lower(trim(coalesce(new_email, '')));
+  clean_name := trim(coalesce(new_name, ''));
+  caller_email := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+
+  if normalized_original = ''
+     or normalized_original ~ '[[:space:]]'
+     or normalized_original !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+  if normalized_email = ''
+     or normalized_email ~ '[[:space:]]'
+     or normalized_email !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+  if clean_name = '' then
+    raise exception 'Name is required';
+  end if;
+
+  select * into target
+  from public.allowed_emails a
+  where lower(a.email) = normalized_original;
+
+  if not found then
+    raise exception 'Guest not found';
+  end if;
+
+  -- The calling host may edit their name but never their own email,
+  -- including a case-only change.
+  if lower(target.email) = caller_email
+     and trim(coalesce(new_email, '')) <> target.email then
+    raise exception 'Cannot change your own email';
+  end if;
+
+  if normalized_email <> lower(target.email)
+     and exists (
+       select 1 from public.allowed_emails a
+       where lower(a.email) = normalized_email
+     ) then
+    raise exception 'Email already on the guest list';
+  end if;
+
+  if normalized_email = lower(target.email) then
+    update public.allowed_emails
+    set note = clean_name
+    where email = target.email;
+    return;
+  end if;
+
+  -- FK-safe email move: new parent, move children, remove old parent.
+  insert into public.allowed_emails (email, note, is_host, created_at)
+  values (normalized_email, clean_name, target.is_host, target.created_at);
+
+  update public.rsvps
+  set email = normalized_email
+  where email = target.email;
+
+  update public.guest_companions
+  set guest_email = normalized_email
+  where guest_email = target.email;
+
+  delete from public.allowed_emails
+  where email = target.email;
+end;
+$$;
+
+revoke all on function public.host_update_guest(text, text, text) from public, anon;
+grant execute on function public.host_update_guest(text, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Host: remove a non-host guest. Host rows are protected.
+-- ---------------------------------------------------------------------------
+create or replace function public.host_remove_guest(target_email text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  normalized_email text;
+  target public.allowed_emails%rowtype;
+begin
+  if not public.i_am_host() then
+    raise exception 'Not authorized';
+  end if;
+
+  normalized_email := lower(trim(coalesce(target_email, '')));
+  if normalized_email = ''
+     or normalized_email ~ '[[:space:]]'
+     or normalized_email !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+
+  select * into target
+  from public.allowed_emails a
+  where lower(a.email) = normalized_email;
+
+  if not found then
+    raise exception 'Guest not found';
+  end if;
+  if target.is_host then
+    raise exception 'Cannot remove a host';
+  end if;
+
+  delete from public.allowed_emails
+  where email = target.email;
+end;
+$$;
+
+revoke all on function public.host_remove_guest(text) from public, anon;
+grant execute on function public.host_remove_guest(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Host: set or clear a guest/companion RSVP.
+-- new_status null (or blank) clears the response.
+-- ---------------------------------------------------------------------------
+create or replace function public.host_set_rsvp(
+  target_email text,
+  new_status text,
+  is_companion boolean default false
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  normalized_email text;
+  normalized_status text;
+  guest public.allowed_emails%rowtype;
+  companion public.guest_companions%rowtype;
+begin
+  if not public.i_am_host() then
+    raise exception 'Not authorized';
+  end if;
+
+  normalized_email := lower(trim(coalesce(target_email, '')));
+  normalized_status := nullif(lower(trim(coalesce(new_status, ''))), '');
+
+  if normalized_email = ''
+     or normalized_email ~ '[[:space:]]'
+     or normalized_email !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+  if normalized_status is not null
+     and normalized_status not in ('yes', 'no', 'maybe') then
+    raise exception 'Invalid RSVP';
+  end if;
+
+  if coalesce(is_companion, false) then
+    select * into companion
+    from public.guest_companions c
+    where lower(c.guest_email) = normalized_email;
+
+    if not found then
+      raise exception 'Companion not found';
+    end if;
+
+    update public.guest_companions
+    set status = normalized_status,
+        updated_at = now()
+    where guest_email = companion.guest_email;
+    return;
+  end if;
+
+  select * into guest
+  from public.allowed_emails a
+  where lower(a.email) = normalized_email;
+
+  if not found then
+    raise exception 'Guest not found';
+  end if;
+
+  if normalized_status is null then
+    delete from public.rsvps
+    where email = guest.email;
+    return;
+  end if;
+
+  insert into public.rsvps (email, status, updated_at)
+  values (guest.email, normalized_status, now())
+  on conflict (email) do update
+    set status = excluded.status,
+        updated_at = now();
+end;
+$$;
+
+revoke all on function public.host_set_rsvp(text, text, boolean) from public, anon;
+grant execute on function public.host_set_rsvp(text, text, boolean) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Host: add or update the companion attached to an invited guest.
+-- ---------------------------------------------------------------------------
+create or replace function public.host_upsert_companion(
+  parent_email text,
+  companion_name text,
+  new_status text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  normalized_email text;
+  normalized_status text;
+  clean_name text;
+  parent public.allowed_emails%rowtype;
+begin
+  if not public.i_am_host() then
+    raise exception 'Not authorized';
+  end if;
+
+  normalized_email := lower(trim(coalesce(parent_email, '')));
+  normalized_status := nullif(lower(trim(coalesce(new_status, ''))), '');
+  clean_name := trim(coalesce(companion_name, ''));
+
+  if normalized_email = ''
+     or normalized_email ~ '[[:space:]]'
+     or normalized_email !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+  if clean_name = '' then
+    raise exception 'Name is required';
+  end if;
+  if normalized_status is not null
+     and normalized_status not in ('yes', 'no', 'maybe') then
+    raise exception 'Invalid RSVP';
+  end if;
+
+  select * into parent
+  from public.allowed_emails a
+  where lower(a.email) = normalized_email;
+
+  if not found then
+    raise exception 'Guest not found';
+  end if;
+
+  insert into public.guest_companions (guest_email, name, status, updated_at)
+  values (parent.email, clean_name, normalized_status, now())
+  on conflict (guest_email) do update
+    set name = excluded.name,
+        status = excluded.status,
+        updated_at = now();
+end;
+$$;
+
+revoke all on function public.host_upsert_companion(text, text, text) from public, anon;
+grant execute on function public.host_upsert_companion(text, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Host: remove a companion row.
+-- ---------------------------------------------------------------------------
+create or replace function public.host_remove_companion(parent_email text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  normalized_email text;
+begin
+  if not public.i_am_host() then
+    raise exception 'Not authorized';
+  end if;
+
+  normalized_email := lower(trim(coalesce(parent_email, '')));
+  if normalized_email = ''
+     or normalized_email ~ '[[:space:]]'
+     or normalized_email !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+
+  delete from public.guest_companions
+  where lower(guest_email) = normalized_email;
+end;
+$$;
+
+revoke all on function public.host_remove_companion(text) from public, anon;
+grant execute on function public.host_remove_companion(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Host: atomically promote a companion to an invited guest.
+-- ---------------------------------------------------------------------------
+create or replace function public.host_promote_companion(
+  parent_email text,
+  new_email text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  normalized_parent text;
+  normalized_email text;
+  companion public.guest_companions%rowtype;
+begin
+  if not public.i_am_host() then
+    raise exception 'Not authorized';
+  end if;
+
+  normalized_parent := lower(trim(coalesce(parent_email, '')));
+  normalized_email := lower(trim(coalesce(new_email, '')));
+
+  if normalized_parent = ''
+     or normalized_parent ~ '[[:space:]]'
+     or normalized_parent !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+  if normalized_email = ''
+     or normalized_email ~ '[[:space:]]'
+     or normalized_email !~ '^[^@]+@[^@]+\.[^@]+$' then
+    raise exception 'Invalid email';
+  end if;
+
+  select * into companion
+  from public.guest_companions c
+  where lower(c.guest_email) = normalized_parent;
+
+  if not found then
+    raise exception 'Companion not found';
+  end if;
+
+  if exists (
+    select 1 from public.allowed_emails a
+    where lower(a.email) = normalized_email
+  ) then
+    raise exception 'Email already on the guest list';
+  end if;
+
+  insert into public.allowed_emails (email, note)
+  values (normalized_email, companion.name);
+
+  if companion.status is not null then
+    insert into public.rsvps (email, status, updated_at)
+    values (normalized_email, companion.status, coalesce(companion.updated_at, now()))
+    on conflict (email) do update
+      set status = excluded.status,
+          updated_at = excluded.updated_at;
+  end if;
+
+  delete from public.guest_companions
+  where guest_email = companion.guest_email;
+end;
+$$;
+
+revoke all on function public.host_promote_companion(text, text) from public, anon;
+grant execute on function public.host_promote_companion(text, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Host report: invited guests and companions, including unanswered RSVPs.
+-- Drop first because the return type gains companion_of and is_host.
+-- ---------------------------------------------------------------------------
+drop function if exists public.guest_rsvp_report();
+
 create or replace function public.guest_rsvp_report()
 returns table (
   email text,
   name text,
   rsvp text,
   rsvp_updated_at timestamptz,
-  has_account boolean
+  has_account boolean,
+  companion_of text,
+  is_host boolean
 )
 language plpgsql
 stable
@@ -141,12 +572,7 @@ security definer
 set search_path = public
 as $$
 begin
-  if not exists (
-    select 1
-    from public.allowed_emails a
-    where lower(a.email) = lower(trim(coalesce(auth.jwt() ->> 'email', '')))
-      and a.is_host
-  ) then
+  if not public.i_am_host() then
     raise exception 'Not authorized';
   end if;
 
@@ -161,14 +587,23 @@ begin
         select 1
         from auth.users u
         where lower(u.email) = lower(a.email)
-      ) as has_account
+      ) as has_account,
+      null::text as companion_of,
+      a.is_host as is_host
     from public.allowed_emails a
     left join public.rsvps r on lower(r.email) = lower(a.email)
     union all
-    select null::text, c.name, c.status, c.updated_at, false
+    select
+      null::text,
+      c.name,
+      c.status,
+      c.updated_at,
+      false,
+      c.guest_email,
+      false
     from public.guest_companions c
   )
-  select t.email, t.name, t.rsvp, t.rsvp_updated_at, t.has_account
+  select t.email, t.name, t.rsvp, t.rsvp_updated_at, t.has_account, t.companion_of, t.is_host
   from attendees t
   order by
     case t.rsvp

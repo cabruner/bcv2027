@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261108" />
+  <link rel="stylesheet" href="styles.css?v=20261206" />
 </head>
 <body>
   <div class="bg-stripes" aria-hidden="true"></div>
@@ -437,12 +437,72 @@
         <h2>Guest responses</h2>
         <p class="lede">
           Every invited guest and companion, including people who have not signed in yet.
-          Guests can change their own RSVP anytime. Companion responses are managed by the hosts.
+          Search the list, update names or emails, and manage RSVPs. Companion responses
+          are managed by the hosts.
         </p>
         <ul id="rsvp-summary" class="rsvp-summary" aria-label="RSVP totals"></ul>
         <p class="host-report-actions">
           <button type="button" id="download-rsvp-csv" class="btn small">Download CSV</button>
         </p>
+        <p id="host-feedback" class="rsvp-feedback" role="status" aria-live="polite" hidden></p>
+
+        <div class="host-tools" aria-label="Filter guest list">
+          <label class="host-tool host-tool-search">
+            <span>Search</span>
+            <input
+              id="host-search"
+              type="search"
+              placeholder="Name or email"
+              autocomplete="off"
+            />
+          </label>
+          <label class="host-tool">
+            <span>RSVP</span>
+            <select id="host-filter">
+              <option value="all">All responses</option>
+              <option value="yes">Yes</option>
+              <option value="maybe">Maybe</option>
+              <option value="no">No</option>
+              <option value="none">No reply</option>
+            </select>
+          </label>
+          <label class="host-tool">
+            <span>Show</span>
+            <select id="host-type-filter">
+              <option value="all">Guests &amp; companions</option>
+              <option value="guests">Guests only</option>
+              <option value="companions">Companions only</option>
+            </select>
+          </label>
+        </div>
+
+        <form id="host-add-guest-form" class="host-add-form">
+          <h3>Add invited guest</h3>
+          <div class="host-add-grid">
+            <label>
+              Name
+              <input
+                id="host-add-name"
+                name="name"
+                type="text"
+                required
+                placeholder="Guest name"
+              />
+            </label>
+            <label>
+              Email
+              <input
+                id="host-add-email"
+                name="email"
+                type="email"
+                required
+                placeholder="guest@example.com"
+              />
+            </label>
+            <button type="submit" class="btn primary small">Add guest</button>
+          </div>
+        </form>
+
         <div id="host-report-list" class="host-report-list"></div>
       </section>
     </main>
@@ -454,6 +514,6 @@
   </div>
 
   <script src="config.js?v=20260912d"></script>
-  <script type="module" src="app.js?v=20261108"></script>
+  <script type="module" src="app.js?v=20261206"></script>
 </body>
 </html>

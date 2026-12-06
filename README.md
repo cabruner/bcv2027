@@ -17,7 +17,7 @@ Private guest site for **Bruner Carnivale Venice 2027** — [bcv2027.com](https:
 4. Returning guests can reset a forgotten password or resend confirmation
 5. Signed-in guest home: **RSVP**, download a measurement form and email it to
    Claudia, then join **WhatsApp** if coming
-6. Aileen, Chris, and Claudia (hosts) also see a **guest responses** report they can download as CSV
+6. Aileen, Chris, and Claudia (hosts) also see a **guest responses** workspace where they can search/filter the list, add/edit/remove invited guests, set or clear guest and companion RSVPs, add/edit/remove companions, promote a companion to an invited guest, and download the CSV
 
 ## Guest whitelist
 
@@ -86,28 +86,64 @@ SQL Editor. That adds:
   `update public.allowed_emails set is_host = true where email = 'you@example.com';`
 - `rsvps` — one Yes / No / Maybe per invited email, changeable anytime
 - RPCs: `get_my_rsvp`, `set_my_rsvp`, `i_am_host`, `guest_rsvp_report`
+- Host-management RPCs: `host_add_guest`, `host_update_guest`, `host_remove_guest`,
+  `host_set_rsvp`, `host_upsert_companion`, `host_remove_companion`, and
+  `host_promote_companion`
 
 Guests never see the full list. Only hosts can load the report (name, email,
-RSVP, whether they have created an account).
+RSVP, whether they have created an account, `companion_of`, and `is_host`).
+
+### Host guest management
+
+**One-time update:** before using the new controls on an existing project, paste
+and run the current `supabase/rsvp.sql` in the Supabase SQL Editor. It is additive
+and safe to re-run. `supabase/schema.sql` contains the same host/RSVP block for
+fresh projects.
+
+Hosts see a **Guest responses** workspace on the signed-in page:
+
+- Search by guest/companion name or email, filter by RSVP status, and switch
+  between guests and companions. Filters only change the rendered list; summary
+  totals and CSV export always use the full report.
+- Add an invited guest, edit a guest’s name or email, and remove a non-host guest
+  after a confirmation. Host rows cannot be removed, and the signed-in host
+  cannot change their own email.
+- Set Yes / Maybe / No or Clear inline for any guest or companion. Summary totals
+  and the CSV source refresh immediately after every change.
+- Add or edit the companion attached to a guest, remove the companion, or promote
+  the companion to an invited guest with a validated email. Promotion copies the
+  companion’s RSVP/timestamp and removes the companion row atomically.
+
+All write RPCs are `security definer`, start with an `is_host` guard, and reject
+non-hosts with `Not authorized`. Email and status inputs are validated in the
+database. Changing a guest email moves their `rsvps` row and any
+`guest_companions` row to the new address. There are no client table policies or
+direct table grants; guests and hosts only reach data through RPCs.
+
+On localhost, `?preview` uses an in-memory copy of the report so every host
+control can be exercised without Supabase. Preview changes last for the page
+session only; signed-in Supabase mode calls the RPCs and reloads the report.
 
 ### Companions without email addresses
 
 `guest_companions` holds one additional attendee per invited email, keyed by
 `guest_email`. Run the current `supabase/rsvp.sql` to add this table and include
-companions in the host report. Its rows are private and managed through SQL.
-A companion counts separately in RSVP totals and CSV exports; their email is
-blank and the report labels them as a guest placeholder. They receive website
-access once their own email is added to the invite list.
+companions in the host report. Its rows are private and managed through the host
+UI or RPCs. A companion counts separately in RSVP totals and CSV exports; their
+email is blank and `companion_of` identifies the invited guest they belong to.
+They receive website access once promoted or given their own invite email.
+
+The host UI can add/edit/remove a companion and set their RSVP. Promotion asks
+for the companion’s email, creates the `allowed_emails` row, transfers the RSVP,
+and deletes the companion row in one transaction. The equivalent SQL remains
+available for dashboard use:
 
 ```sql
 insert into public.guest_companions (guest_email, name, status)
 values ('friend@example.com', 'Friend’s +1', 'yes');
 ```
 
-When their name and email become available, add them to `allowed_emails`, transfer
-their RSVP into `rsvps`, and remove the companion row in the same transaction so
-the attendee is counted once. Companion RSVPs are managed separately from the
-invited guest’s own response.
+Companion RSVPs are managed separately from the invited guest’s own response.
 
 ## WhatsApp group
 
@@ -123,14 +159,21 @@ Pushes to `main` publish via GitHub Pages. Custom domain: `bcv2027.com` (`CNAME`
 | Path | Purpose |
 |------|---------|
 | `index.html` | Gate + private shell |
-| `app.js` | Supabase auth + whitelist check |
+| `app.js` | Supabase auth, guest RSVP, and host management |
 | `config.js` | Supabase URL + publishable key |
 | `styles.css` | UI |
-| `supabase/schema.sql` | Whitelist table, RPC, signup trigger, RSVP |
-| `supabase/rsvp.sql` | Additive RSVP + host report for the existing project |
+| `supabase/schema.sql` | Whitelist table, RPC, signup trigger, RSVP + host management |
+| `supabase/rsvp.sql` | Additive RSVP + host management for the existing project |
 | `supabase/guests.sql` | Guest email whitelist — **gitignored, local only** |
 | `images/` | Venice skyline + Carnevale mask illustrations |
 | `files/` | Guest measurement PDFs (men’s and women’s) |
+| `tests/test_host_management.py` | Static host-management regression checks |
+
+## Checks
+
+```bash
+python -m pytest -q tests/test_site_baseline.py tests/test_host_management.py
+```
 
 ## Security notes
 

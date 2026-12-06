@@ -709,6 +709,193 @@ a.btn:hover {
   font-size: 0.75rem;
 }
 
+.host-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.host-tool,
+.host-inline-fields label,
+.host-add-grid label,
+.host-promote-label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.host-tool input,
+.host-tool select,
+.host-inline-fields input,
+.host-inline-fields select,
+.host-add-grid input,
+.host-promote-label input {
+  width: 100%;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink);
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(26, 18, 16, 0.18);
+  background: #fff;
+}
+
+.host-tool input:focus,
+.host-tool select:focus,
+.host-inline-fields input:focus,
+.host-inline-fields select:focus,
+.host-add-grid input:focus,
+.host-promote-label input:focus {
+  outline: 2px solid var(--stripe-c);
+  outline-offset: 1px;
+}
+
+.host-inline-fields input[readonly] {
+  background: rgba(26, 18, 16, 0.05);
+  color: var(--muted);
+}
+
+.host-add-form {
+  margin: 0 0 1.25rem;
+  padding: 1rem;
+  border: 1px dashed rgba(26, 18, 16, 0.18);
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.host-add-form h3 {
+  margin: 0 0 0.75rem;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.1rem;
+}
+
+.host-add-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.host-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.host-row-main {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.host-row-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.host-badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(233, 196, 106, 0.4);
+  color: #7a5410;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.host-inline-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.host-rsvp-actions,
+.host-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.host-row-actions {
+  align-items: end;
+}
+
+.host-rsvp-btn {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(26, 18, 16, 0.15);
+  background: #fff;
+  color: var(--ink);
+}
+
+.host-rsvp-btn:hover {
+  border-color: var(--stripe-c);
+}
+
+.host-rsvp-btn.is-selected[data-status="yes"] {
+  background: rgba(42, 157, 143, 0.16);
+  border-color: var(--stripe-c);
+  color: var(--ok);
+}
+
+.host-rsvp-btn.is-selected[data-status="maybe"] {
+  background: rgba(233, 196, 106, 0.35);
+  border-color: var(--gold);
+  color: #7a5410;
+}
+
+.host-rsvp-btn.is-selected[data-status="no"] {
+  background: rgba(196, 30, 58, 0.1);
+  border-color: var(--stripe-a);
+  color: var(--stripe-a);
+}
+
+.host-rsvp-btn.clear {
+  color: var(--muted);
+}
+
+.btn.danger {
+  color: var(--error);
+  border-color: rgba(155, 28, 28, 0.3);
+}
+
+.btn.danger:hover {
+  border-color: var(--error);
+}
+
+.host-companion-editor {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed rgba(26, 18, 16, 0.15);
+}
+
+.host-companion-editor h4 {
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1rem;
+}
+
+.host-promote-label {
+  min-width: min(100%, 14rem);
+}
+
 .hero .lede {
   margin: 0.75rem 0 1.5rem;
   font-size: 1.15rem;
@@ -832,7 +1019,10 @@ code {
   .guest-home-grid,
   .planning-grid,
   .whatsapp-layout,
-  .rsvp-summary {
+  .rsvp-summary,
+  .host-tools,
+  .host-add-grid,
+  .host-inline-fields {
     grid-template-columns: 1fr;
   }
 
